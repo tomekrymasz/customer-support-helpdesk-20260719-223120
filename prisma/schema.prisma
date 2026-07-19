@@ -1,0 +1,153 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  CUSTOMER
+  AGENT
+  ADMIN
+}
+
+enum TicketStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model User {
+  id             String         @id @default(uuid())
+  email          String         @unique
+  name           String?
+  passwordHash   String?
+  role           Role           @default(CUSTOMER)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  organizationId String?
+  organization   Organization?  @relation(fields: [organizationId], references: [id])
+  ticketsCreated Ticket[]       @relation("CreatedTickets")
+  ticketsAssigned Ticket[]      @relation("AssignedTickets")
+  comments       Comment[]
+  kbArticles     KnowledgeBase[]
+  sessions       Session[]
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  domain    String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  users     User[]
+  tickets   Ticket[]
+  sla       Sla?
+}
+
+model Ticket {
+  id             String         @id @default(uuid())
+  title          String
+  description    String
+  status         TicketStatus   @default(OPEN)
+  priority       TicketPriority @default(MEDIUM)
+  creatorId      String
+  creator        User           @relation("CreatedTickets", fields: [creatorId], references: [id])
+  assigneeId     String?
+  assignee       User?          @relation("AssignedTickets", fields: [assigneeId], references: [id])
+  organizationId String?
+  organization   Organization?  @relation(fields: [organizationId], references: [id])
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  comments       Comment[]
+  tags           Tag[]          @relation("TicketTags")
+  attachments    Attachment[]
+}
+
+model Comment {
+  id         String   @id @default(uuid())
+  body       String
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id])
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model Tag {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  color     String   @default("#6B7280")
+  tickets   Ticket[] @relation("TicketTags")
+  createdAt DateTime @default(now())
+}
+
+model Macro {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  statusUpdate TicketStatus?
+  priorityUpdate TicketPriority?
+  replyText   String?
+  createdAt   DateTime @default(now())
+}
+
+model Automation {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  triggerEvent String
+  conditions  String   // JSON formatted rules list
+  actions     String   // JSON formatted actions list
+  isActive    Boolean  @default(true)
+}
+
+model Sla {
+  id             String       @id @default(uuid())
+  organizationId String       @unique
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  responseTimeMin Int         // Max minutes to initial reply
+  resolutionTimeMin Int       // Max minutes to resolution
+  createdAt      DateTime     @default(now())
+}
+
+model KnowledgeBase {
+  id        String   @id @default(uuid())
+  title     String
+  slug      String   @unique
+  content   String
+  isPublic  Boolean  @default(true)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Attachment {
+  id        String   @id @default(uuid())
+  filename  String
+  fileUrl   String
+  fileSize  Int
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
